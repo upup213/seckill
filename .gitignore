@@ -34,6 +34,14 @@ result-*.json
 *.pem
 *.key
 
+# 本地文档（不随仓库发布，仅保留 README / 测试报告 / 压测报告 / 接口时序图）
+秒杀系统方案.md
+幂等设计.md
+部署说明.md
+测试用例集.md
+缺陷清单.md
+手工用例执行手册.md
+
 # 系统文件
 .DS_Store
 Thumbs.db
