@@ -1,0 +1,143 @@
+# 本机无 Docker，此文件仅用于阿里云部署。
+services:
+  mysql:
+    image: mysql:8.0
+    container_name: seckill-mysql
+    logging:
+      driver: json-file
+      options:
+        max-size: "100m"
+        max-file: "3"
+    ports:
+      # 只监听回环：应用通过 compose 内网访问，公网无需暴露 MySQL
+      - "127.0.0.1:3306:3306"
+    environment:
+      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD:-123456}
+      MYSQL_DATABASE: seckill
+      TZ: Asia/Shanghai
+    # 4C8G 单机：MySQL 控制在 1G 左右，把内存留给应用堆和页缓存
+    command:
+      - --innodb-buffer-pool-size=512M
+      - --max-connections=200
+      - --innodb-flush-log-at-trx-commit=2
+    volumes:
+      - mysql-data:/var/lib/mysql
+      # 按数字前缀排序执行：建表 → 初始数据 → 压测用户
+      - ./sql/schema.sql:/docker-entrypoint-initdb.d/01-schema.sql:ro
+      - ./sql/init-data.sql:/docker-entrypoint-initdb.d/02-init-data.sql:ro
+      - ./sql/load-test-users.sql:/docker-entrypoint-initdb.d/03-load-test-users.sql:ro
+    deploy:
+      resources:
+        limits:
+          cpus: "1.0"
+          memory: 1400M
+    healthcheck:
+      test: ["CMD-SHELL", "mysqladmin ping -h 127.0.0.1 -uroot -p$$MYSQL_ROOT_PASSWORD"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 30s
+
+  redis:
+    image: redis:7-alpine
+    container_name: seckill-redis
+    logging:
+      driver: json-file
+      options:
+        max-size: "100m"
+        max-file: "3"
+    ports:
+      # 只监听回环，避免 Redis 暴露到公网
+      - "127.0.0.1:6379:6379"
+    command: redis-server --appendonly yes --maxmemory 256mb --maxmemory-policy noeviction
+    volumes:
+      - redis-data:/data
+    deploy:
+      resources:
+        limits:
+          cpus: "0.5"
+          memory: 400M
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+
+  rabbitmq:
+    image: rabbitmq:3-management
+    container_name: seckill-rabbitmq
+    logging:
+      driver: json-file
+      options:
+        max-size: "100m"
+        max-file: "3"
+    ports:
+      # AMQP 只走容器内网；15672 管理台需要对公网开放，用安全组限制来源 IP
+      - "127.0.0.1:5672:5672"
+      - "15672:15672"
+    environment:
+      RABBITMQ_DEFAULT_USER: ${RABBITMQ_USER:-guest}
+      RABBITMQ_DEFAULT_PASS: ${RABBITMQ_PASSWORD:-guest}
+      TZ: Asia/Shanghai
+    volumes:
+      - rabbitmq-data:/var/lib/rabbitmq
+    deploy:
+      resources:
+        limits:
+          cpus: "1.0"
+          memory: 1200M
+    healthcheck:
+      test: ["CMD", "rabbitmq-diagnostics", "-q", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+
+  app:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    image: seckill-app:1.0.0
+    container_name: seckill-app
+    logging:
+      driver: json-file
+      options:
+        max-size: "100m"
+        max-file: "3"
+    depends_on:
+      mysql:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
+    ports:
+      - "8080:8080"
+    environment:
+      TZ: Asia/Shanghai
+      SPRING_PROFILES_ACTIVE: experiment
+      SEC_ADMIN_TOKEN: ${SEC_ADMIN_TOKEN:-test-admin-token}
+      SPRING_DATASOURCE_URL: jdbc:mysql://mysql:3306/seckill?useUnicode=true&characterEncoding=utf8&useSSL=false&serverTimezone=Asia/Shanghai&allowPublicKeyRetrieval=true&rewriteBatchedStatements=true
+      SPRING_DATASOURCE_USERNAME: root
+      SPRING_DATASOURCE_PASSWORD: ${MYSQL_ROOT_PASSWORD:-123456}
+      SPRING_DATA_REDIS_HOST: redis
+      SPRING_RABBITMQ_HOST: rabbitmq
+      SPRING_RABBITMQ_USERNAME: ${RABBITMQ_USER:-guest}
+      SPRING_RABBITMQ_PASSWORD: ${RABBITMQ_PASSWORD:-guest}
+      JAVA_OPTS: "-Xms512m -Xmx1536m -XX:+UseG1GC -XX:MaxGCPauseMillis=200 -XX:MaxDirectMemorySize=256m"
+    deploy:
+      resources:
+        limits:
+          cpus: "1.5"
+          memory: 2500M
+    healthcheck:
+      test: ["CMD-SHELL", "curl -fsS http://127.0.0.1:8080/actuator/health || exit 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 40s
+    restart: unless-stopped
+
+volumes:
+  mysql-data:
+  redis-data:
+  rabbitmq-data:

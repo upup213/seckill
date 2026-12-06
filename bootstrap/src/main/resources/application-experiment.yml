@@ -1,0 +1,22 @@
+# 云端对比实验 profile：等同 test，独立命名，仅实验机启用实验/故障/reset 接口
+seckill:
+  close-delay: 10s
+  admin:
+    enabled: true
+    token: ${SEC_ADMIN_TOKEN:test-admin-token}
+fault:
+  enabled: true
+# 压测以服务端指标为主口径：必须显式开启分位数与直方图，否则 /actuator/prometheus 只有 count/sum/max
+management:
+  metrics:
+    distribution:
+      percentiles:
+        http.server.requests: 0.5,0.95,0.99
+      percentiles-histogram:
+        http.server.requests: true
+      slo:
+        http.server.requests: 50ms,100ms,200ms,500ms,1s
+logging:
+  level:
+    root: warn
+    com.seckilllab: info

@@ -1,0 +1,9 @@
+target
+**/target
+.idea
+.trae
+.screenshots
+.git
+*.log
+app.log
+app.err.log

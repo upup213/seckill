@@ -1,0 +1,9 @@
+# 生产环境不启用运维接口（/api/admin/**）
+seckill:
+  admin:
+    enabled: false
+fault:
+  enabled: false
+logging:
+  level:
+    com.seckilllab: info

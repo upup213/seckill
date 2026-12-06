@@ -1,0 +1,111 @@
+server:
+  port: 8080
+  servlet:
+    encoding:
+      charset: UTF-8
+      force: true
+spring:
+  application:
+    name: seckill-lab
+  profiles:
+    active: test
+  datasource:
+    url: jdbc:mysql://127.0.0.1:3306/seckill?useUnicode=true&characterEncoding=utf8&useSSL=false&serverTimezone=Asia/Shanghai&allowPublicKeyRetrieval=true&rewriteBatchedStatements=true
+    username: root
+    password: 123456
+    driver-class-name: com.mysql.cj.jdbc.Driver
+    hikari:
+      # 8 个建单消费者 + Web 线程，20 会先在这里排队
+      maximum-pool-size: 30
+      minimum-idle: 5
+      connection-timeout: 3000
+  data:
+    redis:
+      host: 127.0.0.1
+      port: 6379
+      timeout: 2000ms
+      lettuce:
+        pool:
+          max-active: 50
+          max-idle: 20
+  rabbitmq:
+    host: 127.0.0.1
+    port: 5672
+    username: guest
+    password: guest
+    publisher-confirm-type: correlated
+    publisher-returns: true
+    listener:
+      simple:
+        acknowledge-mode: manual
+        # 实测建单瓶颈是 seckill_stock 热点行锁（约 130 单/秒），加并发只会抢 CPU 不提吞吐
+        concurrency: 2
+        max-concurrency: 4
+        prefetch: 4
+  jackson:
+    time-zone: ${seckill.time-zone:Asia/Shanghai}
+    date-format: yyyy-MM-dd HH:mm:ss
+mybatis-plus:
+  configuration:
+    map-underscore-to-camel-case: true
+    log-impl: org.apache.ibatis.logging.nologging.NoLoggingImpl
+  global-config:
+    db-config:
+      id-type: assign_id
+seckill:
+  worker-id: 1
+  time-zone: Asia/Shanghai
+  mode: async
+  precheck:
+    enabled: true
+  close-delay: 15m
+  request:
+    request-ttl: 30m
+    stale-seconds: 60
+  order:
+    close-delay: 15m
+    close-delay-test: 10s
+  confirm:
+    # 同机部署时 broker 可能被短时抢占，50ms 过于激进会把正常确认判成失败
+    confirm-timeout: 300ms
+    retry-times: 2
+    retry-budget: 900ms
+  consume:
+    max-retry: 3
+  admin:
+    token: test-admin-token
+    enabled: true
+pay:
+  mock:
+    secret: mock-pay-secret
+    gateway: mock
+    callback-url: http://127.0.0.1:${server.port:8080}/api/pay/callback
+fault:
+  enabled: false
+  redis-down: false
+  db-slow: false
+  mq-send-fail: false
+  mq-consume-error: false
+  order-create-fail: false
+  order-create-slow: false
+  pay-callback-repeat: false
+  pay-callback-delay: false
+  pay-callback-tamper: false
+  gateway-timeout: false
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info,prometheus
+  endpoint:
+    health:
+      show-details: always
+  metrics:
+    tags:
+      application: seckill-lab
+logging:
+  level:
+    root: info
+    com.seckilllab: debug
+  pattern:
+    console: "%d{yyyy-MM-dd HH:mm:ss.SSS} [%thread] %-5level [%X{traceId}] %logger{36} - %msg%n"

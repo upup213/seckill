@@ -1,0 +1,3 @@
+# 压测/测试环境压缩关单延迟
+seckill:
+  close-delay: 10s

@@ -1,0 +1,44 @@
+# 构建产物
+target/
+**/target/
+*.jar
+*.war
+!.mvn/wrapper/maven-wrapper.jar
+
+# IDE
+.idea/
+*.iml
+*.ipr
+*.iws
+.vscode/
+.trae/
+.settings/
+.classpath
+.project
+
+# 日志
+*.log
+logs/
+
+# 压测原始数据与打包文件
+result-*.json
+*.tar.gz
+*.zip
+.screenshots/
+
+# 环境与密钥（严禁提交）
+.env
+.env.*
+!.env.example
+部署备忘.md
+*.pem
+*.key
+
+# 系统文件
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# 其他
+*.tmp
+*.bak
